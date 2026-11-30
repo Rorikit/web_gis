@@ -79,6 +79,16 @@ class Damage(models.Model):
     class Meta:
         ordering = ['-created_at']
 
+    def save(self, *args, **kwargs):
+        # Заполненная дата устранения сразу отправляет повреждение в архив,
+        # независимо от того, через какой код/интерфейс сохраняется запись.
+        if self.fixed_at is not None:
+            self.archived = True
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = list(set(update_fields) | {'archived'})
+        super().save(*args, **kwargs)
+
     def __str__(self) -> str:
         return f'{self.id} {self.address}'
 

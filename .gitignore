@@ -16,3 +16,4 @@ backend/staticfiles/
 .npm-cache/
 docs/_build/
 .claude/
+backend/media/

@@ -170,6 +170,58 @@ class IncidentsApiTests(APITestCase):
         ids = [item['id'] for item in orders_response.json()]
         self.assertNotIn(body['id'], ids)
 
+    def test_damage_saved_with_fixed_at_is_archived(self):
+        damage = Damage.objects.create(
+            district=self.central,
+            address='ул. Автоархив, 1',
+            network_type=NetworkType.OT,
+            detected_at=date(2026, 5, 20),
+            fixed_at=date(2026, 5, 22),
+            heat_source='ТЭЦ-3',
+            damage_type=DamageType.CURRENT,
+            damage_description='Проверка автоархива',
+            area_state=AreaState.IN_PROGRESS,
+            contractor_type='Подрядчик',
+            archived=False,
+        )
+        self.assertTrue(damage.archived)
+
+        damage.fixed_at = None
+        damage.archived = False
+        damage.save()
+        damage.refresh_from_db()
+        self.assertFalse(damage.archived)
+
+    def test_damage_card_numeric_values_are_bold(self):
+        import io
+        import re
+        import zipfile
+
+        from apps.incidents.reports import build_damage_card_document
+
+        content = build_damage_card_document(
+            self.damage_central,
+            {'outerDiameter': '108', 'damageSizeA': '25', 'startChamber': 'ТК-15'},
+        )
+        xml = zipfile.ZipFile(io.BytesIO(content)).read('word/document.xml').decode('utf-8')
+
+        def runs():
+            for raw in re.findall(r'<w:r>(.*?)</w:r>', xml, re.S):
+                text = ''.join(re.findall(r'<w:t[^>]*>(.*?)</w:t>', raw, re.S)).strip()
+                if text:
+                    yield text, '<w:b/>' in raw
+
+        pairs = list(runs())
+        bold_text = ' '.join(text for text, is_bold in pairs if is_bold)
+        regular_text = ' '.join(text for text, is_bold in pairs if not is_bold)
+
+        # Введенные значения выделены жирным.
+        for value in ('108 мм', '25 мм', 'ТК-15'):
+            self.assertIn(value, bold_text, f'значение {value!r} должно быть жирным')
+        # Подписи пунктов — обычным шрифтом, иначе жирные значения не читаются.
+        self.assertIn('11. Наружный диаметр:', regular_text)
+        self.assertIn('5. Начальная камера (точка) участка повреждения:', regular_text)
+
     def test_damage_list_filtered_by_district(self):
         self.client.login(username='ivanov', password='ivanov')
 
@@ -597,12 +649,25 @@ class IncidentsApiTests(APITestCase):
         self.assertTrue(len(response.content) > 0)
 
     def test_order_close_date_moves_order_to_archive(self):
+        target = Damage.objects.create(
+            district=self.north,
+            address='ул. Ордерная, 3',
+            network_type=NetworkType.OT,
+            detected_at=date(2026, 5, 20),
+            order_number='ОР-2026-0200',
+            order_opened_at=date(2026, 5, 20),
+            heat_source='Котельная Северная',
+            damage_type=DamageType.CURRENT,
+            damage_description='Ордер для проверки архивации',
+            area_state=AreaState.IN_PROGRESS,
+            contractor_type='Подрядчик',
+        )
         self.client.login(username='sidorov', password='sidorov')
 
-        self.client.put(f'/orders/{self.damage_north.id}', {'closedAt': '2026-06-20'}, format='json')
-        self.damage_north.refresh_from_db()
-        self.assertTrue(self.damage_north.archived)
+        self.client.put(f'/orders/{target.id}', {'closedAt': '2026-06-20'}, format='json')
+        target.refresh_from_db()
+        self.assertTrue(target.archived)
 
-        self.client.put(f'/orders/{self.damage_north.id}', {'closedAt': None}, format='json')
-        self.damage_north.refresh_from_db()
-        self.assertFalse(self.damage_north.archived)
+        self.client.put(f'/orders/{target.id}', {'closedAt': None}, format='json')
+        target.refresh_from_db()
+        self.assertFalse(target.archived)

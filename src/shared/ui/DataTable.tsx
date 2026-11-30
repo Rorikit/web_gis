@@ -35,6 +35,7 @@ export const DataTable = <T,>({ data, columns, isLoading, isError, emptyTitle = 
   const [scrollInfo, setScrollInfo] = useState({ width: 0, visible: false, offsetLeft: 0, viewportWidth: 0 });
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const floatingRef = useRef<HTMLDivElement | null>(null);
+  const maxHeightRef = useRef(0);
 
   const table = useReactTable({
     data,
@@ -50,7 +51,35 @@ export const DataTable = <T,>({ data, columns, isLoading, isError, emptyTitle = 
   const syncLayout = useCallback(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const rect = wrap.getBoundingClientRect();
+
+    // Таблица должна прокручиваться внутри своего контейнера, иначе sticky-шапка
+    // уезжает вместе со страницей. Считаем оставшееся место в прокручиваемой
+    // области по смещению в разметке (оно не меняется при скролле).
+    const findScrollContainer = (element: HTMLElement | null): HTMLElement | null => {
+      let node = element?.parentElement ?? null;
+      while (node && node !== document.body) {
+        const style = window.getComputedStyle(node);
+        const scrollable = /(auto|scroll)/.test(style.overflowY);
+        if (scrollable && node.scrollHeight > node.clientHeight + 1) return node;
+        node = node.parentElement;
+      }
+      return null;
+    };
+
+    const wrapRect = wrap.getBoundingClientRect();
+    const scroller = findScrollContainer(wrap);
+    // Смещение берём по документу: оно не зависит от текущей прокрутки страницы.
+    const offset = scroller
+      ? wrapRect.top - scroller.getBoundingClientRect().top + scroller.scrollTop
+      : wrapRect.top + window.scrollY;
+    const viewport = scroller ? scroller.clientHeight : window.innerHeight;
+    const available = Math.max(240, Math.round(viewport - offset - 24));
+    if (maxHeightRef.current !== available) {
+      maxHeightRef.current = available;
+      wrap.style.maxHeight = `${available}px`;
+    }
+
+    const rect = wrapRect;
     const firstHeader = wrap.querySelector<HTMLTableCellElement>('thead th');
     setFirstColumnWidth(firstHeader ? firstHeader.getBoundingClientRect().width : 0);
     setScrollInfo((previous) => {

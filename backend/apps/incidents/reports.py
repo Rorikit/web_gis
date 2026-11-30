@@ -5,6 +5,8 @@ from django.db.models import Q
 from docx import Document
 from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Pt
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, Side
@@ -66,6 +68,12 @@ def _fill(value, width: int = 20) -> str:
     return text if text else '_' * width
 
 
+def _has_value(value) -> bool:
+    """True, если поле реально заполнено пользователем (а не линия для заполнения)."""
+    text = _blank(value)
+    return bool(text) and bool(set(text) - {'_', ' '})
+
+
 def _district_caption(name: str) -> str:
     """Название района в шапке: не дублируем слово «район», если оно уже есть."""
     text = _blank(name)
@@ -74,11 +82,19 @@ def _district_caption(name: str) -> str:
     return text if 'район' in text.lower() else f'{text} района'
 
 
-def _set_cell(cell, title: str, value: str = '', *, hint: str = '') -> None:
+def _set_cell(
+    cell,
+    title: str,
+    value: str = '',
+    *,
+    hint: str = '',
+    bold_value: bool | None = None,
+) -> None:
     cell.vertical_alignment = WD_ALIGN_VERTICAL.TOP
     cell.paragraphs[0].text = ''
+    # Подписи пунктов идут обычным шрифтом, чтобы введенные значения читались жирным.
     run = cell.paragraphs[0].add_run(title)
-    run.bold = True
+    run.bold = False
     run.font.size = Pt(9)
 
     if hint:
@@ -88,9 +104,14 @@ def _set_cell(cell, title: str, value: str = '', *, hint: str = '') -> None:
 
     value_paragraph = cell.add_paragraph()
     value_run = value_paragraph.add_run(value)
-    # Введенные значения в ячейках карты выделяются жирным шрифтом.
-    value_run.bold = True
+    # Введенные значения в квадратах выделяются жирным шрифтом; пустые линии — нет.
+    value_run.bold = _has_value(value) if bold_value is None else bold_value
     value_run.font.size = Pt(9)
+
+
+def _add_segment(paragraph, text: str, bold: bool) -> None:
+    run = paragraph.add_run(text)
+    run.bold = bold
 
 
 def build_damage_card_document(damage: Damage, fields: dict | None = None, additional_info: str = '') -> bytes:
@@ -122,14 +143,33 @@ def build_damage_card_document(damage: Damage, fields: dict | None = None, addit
     table = document.add_table(rows=0, cols=3)
     table.style = 'Table Grid'
 
-    def add_row(cells: list[tuple[str, str, str]], span: bool = False):
+    def add_row(cells, span: bool = False):
         row = table.add_row()
+        # Строка не должна разрываться между страницами (python-docx не даёт
+        # готового свойства, поэтому ставим w:cantSplit напрямую).
+        tr_pr = row._tr.get_or_add_trPr()
+        if tr_pr.find(qn('w:cantSplit')) is None:
+            tr_pr.append(OxmlElement('w:cantSplit'))
         if span and len(cells) == 1:
             merged = row.cells[0].merge(row.cells[2])
-            _set_cell(merged, cells[0][0], cells[0][1], hint=cells[0][2])
+            item = cells[0]
+            _set_cell(
+                merged,
+                item[0],
+                item[1],
+                hint=item[2],
+                bold_value=item[3] if len(item) > 3 else None,
+            )
             return row
-        for index, (title, value, hint) in enumerate(cells):
-            _set_cell(row.cells[index], title, value, hint=hint)
+        for index, item in enumerate(cells):
+            title, value, hint = item[:3]
+            _set_cell(
+                row.cells[index],
+                title,
+                value,
+                hint=hint,
+                bold_value=item[3] if len(item) > 3 else None,
+            )
         return row
 
     # п.1-п.4 — из базы
@@ -162,8 +202,9 @@ def build_damage_card_document(damage: Damage, fields: dict | None = None, addit
          '5 - байпас; 6 - переход; 7 - сварной стык; 8 - задвижка; 9 - СК; 10 - СКУ; 11 - дренаж; 12 - воздушник; 13 - клапан'),
         ('14. Характер повреждения:', _fill(values.get('damageNature'), 6),
          '1 - разрыв; 2 - свищ; 3 - разгерметизация СК; 4 - механическая деформация трубы; 5 - дефект задвижки'),
+        # Схема для отметки от руки: жирным ничего не выделяем.
         ('15. Место расположения центра повреждения на тр-де (указать стрелкой снаружи символа):',
-         'прямой  (   )        (   )  обратный', ''),
+         'прямой  (   )        (   )  обратный', '', False),
     ])
     add_row([
         ('16. Размер повреждения:',
@@ -212,10 +253,24 @@ def build_damage_card_document(damage: Damage, fields: dict | None = None, addit
     footer = document.add_paragraph()
     footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
     footer.add_run('Карту заполнил:').bold = True
-    document.add_paragraph(
-        f'Должность {_fill(values.get("filledByPosition"), 30)}          Ф.И.О. {_fill(values.get("filledByName"), 30)}'
+
+    position_line = document.add_paragraph()
+    _add_segment(position_line, 'Должность ', False)
+    _add_segment(
+        position_line,
+        _fill(values.get('filledByPosition'), 30),
+        _has_value(values.get('filledByPosition')),
     )
-    document.add_paragraph(f'{_fill(values.get("filledAt"), 24)} г.          Подпись {"_" * 24}')
+    _add_segment(position_line, '          Ф.И.О. ', False)
+    _add_segment(
+        position_line,
+        _fill(values.get('filledByName'), 30),
+        _has_value(values.get('filledByName')),
+    )
+
+    date_line = document.add_paragraph()
+    _add_segment(date_line, _fill(values.get('filledAt'), 24), _has_value(values.get('filledAt')))
+    _add_segment(date_line, f' г.          Подпись {"_" * 24}', False)
 
     buffer = io.BytesIO()
     document.save(buffer)
