@@ -168,7 +168,8 @@ def serialize_order(item: Damage) -> dict[str, Any]:
         'note': item.note,
         'gisPoint': serialize_gis_point(point, item.address),
         'photos': [serialize_photo(photo) for photo in item.photos.all()],
-        'archived': item.archived,
+        # Для ордера флаг архива — это архив ордеров, а не архив повреждений.
+        'archived': item.order_archived,
         'createdAt': item.created_at,
         'updatedAt': item.updated_at,
     }

@@ -305,6 +305,54 @@ class IncidentsApiTests(APITestCase):
         self.assertTrue(self.damage_central.archived)
         self.assertEqual(self.damage_central.fixed_at, date(2026, 5, 20))
 
+    def test_fixed_at_does_not_archive_order(self):
+        self.client.login(username='ivanov', password='ivanov')
+        self.client.put(
+            f'/damages/{self.damage_central.id}',
+            {'fixedAt': '2026-05-20'},
+            format='json',
+        )
+        self.damage_central.refresh_from_db()
+        self.assertTrue(self.damage_central.archived)
+        self.assertFalse(self.damage_central.order_archived)
+
+        active_orders = self.client.get('/orders', {'archived': 'false'}).json()
+        self.assertIn(self.damage_central.id, [item['id'] for item in active_orders])
+        archived_orders = self.client.get('/orders', {'archived': 'true'}).json()
+        self.assertNotIn(self.damage_central.id, [item['id'] for item in archived_orders])
+
+    def test_order_close_date_does_not_archive_damage(self):
+        target = Damage.objects.create(
+            district=self.north,
+            address='ул. Незакрытая, 9',
+            network_type=NetworkType.OT,
+            detected_at=date(2026, 5, 18),
+            order_number='ОР-2026-0300',
+            order_opened_at=date(2026, 5, 18),
+            heat_source='Котельная Северная',
+            damage_type=DamageType.CURRENT,
+            damage_description='Повреждение без даты устранения',
+            area_state=AreaState.IN_PROGRESS,
+            contractor_type='Подрядчик',
+        )
+        self.client.login(username='sidorov', password='sidorov')
+        self.client.put(f'/orders/{target.id}', {'closedAt': '2026-06-20'}, format='json')
+        target.refresh_from_db()
+        self.assertTrue(target.order_archived)
+        self.assertFalse(target.archived)
+
+        active_damages = self.client.get('/damages', {'archived': 'false'}).json()
+        self.assertIn(target.id, [item['id'] for item in active_damages])
+
+    def test_archiving_damage_does_not_close_order(self):
+        self.client.login(username='ivanov', password='ivanov')
+        response = self.client.post(f'/damages/{self.damage_central.id}/archive')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.damage_central.refresh_from_db()
+        self.assertTrue(self.damage_central.archived)
+        self.assertIsNone(self.damage_central.order_closed_at)
+        self.assertFalse(self.damage_central.order_archived)
+
     def test_requests_archive_crud(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -666,8 +714,14 @@ class IncidentsApiTests(APITestCase):
 
         self.client.put(f'/orders/{target.id}', {'closedAt': '2026-06-20'}, format='json')
         target.refresh_from_db()
-        self.assertTrue(target.archived)
+        self.assertTrue(target.order_archived)
+        self.assertFalse(target.archived)
+
+        archived_orders = self.client.get('/orders', {'archived': 'true'}).json()
+        self.assertIn(target.id, [item['id'] for item in archived_orders])
 
         self.client.put(f'/orders/{target.id}', {'closedAt': None}, format='json')
         target.refresh_from_db()
-        self.assertFalse(target.archived)
+        self.assertFalse(target.order_archived)
+        active_orders = self.client.get('/orders', {'archived': 'false'}).json()
+        self.assertIn(target.id, [item['id'] for item in active_orders])

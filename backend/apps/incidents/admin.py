@@ -5,8 +5,8 @@ from .models import AuditEvent, Damage, GisPoint, Photo, RequestArchive
 
 @admin.register(Damage)
 class DamageAdmin(admin.ModelAdmin):
-    list_display = ('id', 'district', 'address', 'order_number', 'area_state', 'archived')
-    list_filter = ('district', 'network_type', 'damage_type', 'order_kind', 'area_state', 'archived')
+    list_display = ('id', 'district', 'address', 'order_number', 'area_state', 'archived', 'order_archived')
+    list_filter = ('district', 'network_type', 'damage_type', 'order_kind', 'area_state', 'archived', 'order_archived')
     search_fields = ('id', 'address', 'order_number')
 
 

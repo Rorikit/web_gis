@@ -43,7 +43,7 @@ ORDER_FIELD_MAP = {
     'improvementSidewalk': 'improvement_sidewalk',
     'improvementBlindArea': 'improvement_blind_area',
     # выставляется только самим бэкендом, в OrderWriteSerializer поля нет
-    'archived': 'archived',
+    'archived': 'order_archived',
 }
 
 

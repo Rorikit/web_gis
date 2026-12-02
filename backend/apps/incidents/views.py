@@ -270,9 +270,8 @@ class DamageArchiveView(APIView):
         if not can_access_district(request.user, damage.district_id):
             return Response({'detail': 'Недостаточно прав для района'}, status=status.HTTP_403_FORBIDDEN)
 
+        # Архивирование повреждения не закрывает и не архивирует ордер.
         damage = apply_damage_changes(damage, {'archived': True}, request.user, entity_type='damage')
-        if damage.order_opened_at is not None and damage.order_closed_at is None:
-            damage = apply_order_changes(damage, {'closedAt': timezone.localdate()}, request.user)
         damage = get_damage_or_404(damage.id)
         return Response(serialize_damage(damage), status=status.HTTP_200_OK)
 
@@ -316,7 +315,8 @@ class OrdersListView(APIView):
             return denied
 
         archived = parse_bool(request.query_params.get('archived'), default=False)
-        queryset = base_damage_queryset().filter(archived=archived, order_opened_at__isnull=False)
+        # Архив ордеров не зависит от архива повреждений.
+        queryset = base_damage_queryset().filter(order_archived=archived, order_opened_at__isnull=False)
         queryset = filter_by_district_access(queryset, request.user)
 
         return Response([serialize_order(item) for item in queryset], status=status.HTTP_200_OK)
@@ -355,7 +355,7 @@ class OrderDetailView(APIView):
                 if key in {'contractorType', 'contractNumber', 'note'}
             }
 
-        # Ордер с проставленной датой закрытия уезжает в архив и наоборот (ТЗ, раздел В).
+        # Ордер уезжает в архив ордеров и возвращается обратно только по дате закрытия.
         if 'closedAt' in payload:
             payload['archived'] = payload['closedAt'] is not None
 
@@ -376,6 +376,7 @@ class OrderArchiveView(APIView):
 
         payload = {'archived': True}
         if damage.order_closed_at is None:
+            # Архив ордера возможен только при заполненной дате закрытия.
             payload['closedAt'] = timezone.localdate()
 
         damage = apply_order_changes(damage, payload, request.user)
@@ -464,7 +465,7 @@ class GisOpenOrdersView(APIView):
         if denied:
             return denied
 
-        queryset = base_damage_queryset().filter(archived=False, order_opened_at__isnull=False)
+        queryset = base_damage_queryset().filter(order_archived=False, order_opened_at__isnull=False)
         queryset = filter_by_district_access(queryset, request.user)
         return Response([serialize_order(item) for item in queryset], status=status.HTTP_200_OK)
 
@@ -475,7 +476,7 @@ class GisArchivedOrdersView(APIView):
         if denied:
             return denied
 
-        queryset = base_damage_queryset().filter(archived=True, order_opened_at__isnull=False)
+        queryset = base_damage_queryset().filter(order_archived=True, order_opened_at__isnull=False)
         queryset = filter_by_district_access(queryset, request.user)
 
         from_value = request.query_params.get('from')
@@ -807,9 +808,10 @@ class ExportCurrentTableView(APIView):
         if denied:
             return denied
 
-        queryset = base_damage_queryset().filter(archived=archived)
         if entity_type == 'orders':
-            queryset = queryset.filter(order_opened_at__isnull=False)
+            queryset = base_damage_queryset().filter(order_archived=archived, order_opened_at__isnull=False)
+        else:
+            queryset = base_damage_queryset().filter(archived=archived)
         queryset = filter_by_district_access(queryset, request.user)
 
         content = build_current_table_workbook(queryset, entity_type)

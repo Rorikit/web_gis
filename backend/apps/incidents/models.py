@@ -72,7 +72,9 @@ class Damage(models.Model):
     planned_finish_date = models.DateField(null=True, blank=True)
     note = models.TextField(blank=True)
     order_closed_at = models.DateField(null=True, blank=True)
+    # Архив повреждений и архив ордеров ведутся независимо.
     archived = models.BooleanField(default=False)
+    order_archived = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -80,13 +82,15 @@ class Damage(models.Model):
         ordering = ['-created_at']
 
     def save(self, *args, **kwargs):
-        # Заполненная дата устранения сразу отправляет повреждение в архив,
-        # независимо от того, через какой код/интерфейс сохраняется запись.
+        # Заполненная дата устранения отправляет в архив повреждение, но не ордер.
         if self.fixed_at is not None:
             self.archived = True
-            update_fields = kwargs.get('update_fields')
-            if update_fields is not None:
-                kwargs['update_fields'] = list(set(update_fields) | {'archived'})
+        # Ордер попадает в архив ордеров только при заполненной дате закрытия.
+        self.order_archived = self.order_closed_at is not None
+
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            kwargs['update_fields'] = list(set(update_fields) | {'archived', 'order_archived'})
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:
