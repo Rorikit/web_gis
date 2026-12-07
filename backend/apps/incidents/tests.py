@@ -658,11 +658,89 @@ class IncidentsApiTests(APITestCase):
         for field in (
             'orderNumber', 'address', 'orderKind', 'openedAt', 'validUntil', 'closedAt',
             'greenZoneArea', 'improvementMain', 'improvementInnerRoad',
-            'improvementSidewalk', 'improvementBlindArea', 'curbCount', 'areaState',
+            'improvementSidewalk', 'improvementBlindArea', 'improvementWalkway', 'curbCount', 'areaState',
             'contractorType', 'contractNumber', 'contractorRequestDate',
             'note', 'photos', 'gisPoint',
         ):
             self.assertIn(field, body)
+
+    def test_area_state_accepts_free_text(self):
+        self.client.login(username='sidorov', password='sidorov')
+        response = self.client.put(
+            f'/orders/{self.damage_north.id}',
+            {'areaState': 'Ремонт завершён, ожидает приёмки'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.damage_north.refresh_from_db()
+        self.assertEqual(self.damage_north.area_state, 'Ремонт завершён, ожидает приёмки')
+
+    def test_improvement_walkway_is_saved(self):
+        self.client.login(username='sidorov', password='sidorov')
+        response = self.client.put(
+            f'/orders/{self.damage_north.id}',
+            {'improvementWalkway': 7},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()['improvementWalkway'], 7)
+        self.damage_north.refresh_from_db()
+        self.assertEqual(self.damage_north.improvement_walkway, 7)
+
+    def test_order_role_can_upload_photos(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        png = (
+            b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
+            b'\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01'
+            b'\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82'
+        )
+        self.client.login(username='sidorov', password='sidorov')
+        response = self.client.post(
+            f'/damages/{self.damage_north.id}/photos',
+            {'file': SimpleUploadedFile('order-photo.png', png, content_type='image/png')},
+            format='multipart',
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.json()['photos'][0]['fileName'], 'order-photo.png')
+
+    def test_oopppr_reads_request_archive_but_cannot_write(self):
+        self.client.login(username='petrova', password='petrova')
+        listing = self.client.get('/requests')
+        self.assertEqual(listing.status_code, status.HTTP_200_OK)
+
+        created = self.client.post(
+            '/requests',
+            {'requestDate': '2026-05-21', 'contractor': 'X', 'addresses': 'Y'},
+            format='multipart',
+        )
+        self.assertEqual(created.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_exports_contain_generated_date_footer(self):
+        import html
+        import io
+        import re
+        import zipfile
+
+        self.client.login(username='admin', password='admin')
+        for entity_type in ('damages', 'orders'):
+            response = self.client.post(
+                '/exports/current-table',
+                {'entityType': entity_type, 'archived': False},
+                format='json',
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            archive = zipfile.ZipFile(io.BytesIO(response.content))
+            xml = ''.join(
+                archive.read(name).decode('utf-8', 'ignore')
+                for name in archive.namelist()
+                if name.endswith('.xml')
+            )
+            texts = [html.unescape(text) for text in re.findall(r'<t[^>]*>(.*?)</t>', xml, re.S)]
+            self.assertTrue(
+                any(text.startswith('Отчет сформирован') for text in texts),
+                f'нет подписи о дате формирования в выгрузке {entity_type}',
+            )
 
     def test_reference_report_counts_orders_by_district(self):
         from openpyxl import load_workbook

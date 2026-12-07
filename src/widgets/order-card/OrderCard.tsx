@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import type { Order } from '@/entities';
 import { AuditHistoryTable } from '@/features/audit-history/ui/AuditHistoryTable';
 import { useCurrentUser } from '@/features/auth/hooks/useAuth';
+import { useUploadDamagePhoto } from '@/features/damages/hooks/useDamages';
 import { useSaveOrderPoint } from '@/features/gis/hooks/useGis';
 import { GisMiniPreview } from '@/features/gis/ui/GisMiniPreview';
 import { GisPointPicker } from '@/features/gis/ui/GisPointPicker';
@@ -18,7 +19,7 @@ const schema = z.object({
   openedAt: z.string(),
   validUntil: z.string(),
   closedAt: z.string(),
-  areaState: z.enum(['В РАБОТЕ', 'ГОТОВ К ЗАКРЫТИЮ']),
+  areaState: z.string(),
   contractorType: z.string(),
   contractNumber: z.string(),
   contractorRequestDate: z.string(),
@@ -29,6 +30,7 @@ const schema = z.object({
   improvementInnerRoad: z.number(),
   improvementSidewalk: z.number(),
   improvementBlindArea: z.number(),
+  improvementWalkway: z.number(),
 });
 
 type OrderForm = z.infer<typeof schema>;
@@ -38,11 +40,15 @@ const emptyToNull = (value: string) => (value ? value : null);
 export const OrderCard = ({ order }: { order: Order }) => {
   const [tab, setTab] = useState('order');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const { data: user } = useCurrentUser();
   const update = useUpdateOrder(order.id);
   const savePoint = useSaveOrderPoint(order.id);
+  const uploadPhoto = useUploadDamagePhoto(order.id);
   const canEditOrder = hasPermission(user?.role, 'order.update');
   const canEditOopppr = hasPermission(user?.role, 'ooppprFields.update');
+  // Фото доступны обеим ролям района и ООППР (просмотр — всем, у кого есть доступ к ордеру).
+  const canEditPhotos = hasPermission(user?.role, 'damage.update') || hasPermission(user?.role, 'damage.orderFields.update');
   const { register, handleSubmit } = useForm<OrderForm>({
     defaultValues: {
       orderNumber: order.orderNumber,
@@ -62,6 +68,7 @@ export const OrderCard = ({ order }: { order: Order }) => {
       improvementInnerRoad: order.improvementInnerRoad,
       improvementSidewalk: order.improvementSidewalk,
       improvementBlindArea: order.improvementBlindArea,
+      improvementWalkway: order.improvementWalkway,
     },
   });
 
@@ -124,11 +131,11 @@ export const OrderCard = ({ order }: { order: Order }) => {
           <FormField label="Отмостка (асфальт), м²">
             <Input type="number" disabled={!canEditOrder} {...register('improvementBlindArea', { valueAsNumber: true })} />
           </FormField>
+          <FormField label="Пешеходная дорожка (асфальт), м²">
+            <Input type="number" disabled={!canEditOrder} {...register('improvementWalkway', { valueAsNumber: true })} />
+          </FormField>
           <FormField label="Состояние участка">
-            <Select disabled={!canEditOrder} {...register('areaState')}>
-              <option>В РАБОТЕ</option>
-              <option>ГОТОВ К ЗАКРЫТИЮ</option>
-            </Select>
+            <Input maxLength={255} disabled={!canEditOrder} {...register('areaState')} />
           </FormField>
         </div>
       ),
@@ -144,6 +151,41 @@ export const OrderCard = ({ order }: { order: Order }) => {
           <FormField label="№ договора"><Input disabled={!canEditOopppr} {...register('contractNumber')} /></FormField>
           <FormField label="Примечание"><Textarea disabled={!canEditOopppr} {...register('note')} /></FormField>
         </div>
+      ),
+    },
+    {
+      id: 'photo',
+      label: 'Фото',
+      content: (
+        <>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={!canEditPhotos || uploadPhoto.isPending}
+            onClick={() => photoInputRef.current?.click()}
+          >
+            {uploadPhoto.isPending ? 'Загрузка…' : 'Загрузить фото'}
+          </Button>
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/gif,image/webp"
+            style={{ display: 'none' }}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) uploadPhoto.mutate(file);
+              event.target.value = '';
+            }}
+          />
+          <div className="photo-grid" style={{ marginTop: 12 }}>
+            {order.photos.map((photo) => (
+              <a key={photo.id} className="photo-tile" href={photo.url} target="_blank" rel="noreferrer">
+                <img src={photo.url} alt={photo.fileName} />
+                <span>{photo.fileName}</span>
+              </a>
+            ))}
+          </div>
+        </>
       ),
     },
     {

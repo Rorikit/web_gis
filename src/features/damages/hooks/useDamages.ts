@@ -70,7 +70,11 @@ export const useUploadDamagePhoto = (id: string) => {
   return useMutation({
     mutationFn: (file: File) => damagesApi.uploadPhoto(id, file),
     onSuccess: () => {
+      // Одна запись обслуживает и карточку повреждения, и карточку ордера.
       queryClient.invalidateQueries({ queryKey: queryKeys.damage(id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.order(id) });
+      queryClient.invalidateQueries({ queryKey: ['damages'] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
       push({ kind: 'success', title: 'Фото загружено' });
     },
     onError: () => push({ kind: 'error', title: 'Ошибка загрузки фото' }),

@@ -32,7 +32,7 @@ export const permissionMatrix: Record<Permission, UserRole[]> = {
   'users.delete': ['admin'],
   'reports.createReference': ['oopppr', 'full_access', 'admin'],
   'reports.createDamageCard': ['district_damage', 'district_order', 'full_access', 'admin'],
-  'requests.read': ['district_order', 'full_access', 'admin'],
+  'requests.read': ['district_order', 'oopppr', 'full_access', 'admin'],
   'requests.create': ['district_order', 'full_access', 'admin'],
   'requests.delete': ['district_order', 'full_access', 'admin'],
 };

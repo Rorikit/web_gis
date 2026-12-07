@@ -40,6 +40,7 @@ DAMAGE_ORDER_FIELD_ALIASES = {
     'improvementInnerRoad': 'improvementInnerRoad',
     'improvementSidewalk': 'improvementSidewalk',
     'improvementBlindArea': 'improvementBlindArea',
+    'improvementWalkway': 'improvementWalkway',
 }
 
 User = get_user_model()
@@ -153,6 +154,7 @@ class DamageListCreateView(APIView):
             'improvement_inner_road': payload['improvementInnerRoad'],
             'improvement_sidewalk': payload['improvementSidewalk'],
             'improvement_blind_area': payload['improvementBlindArea'],
+            'improvement_walkway': payload['improvementWalkway'],
             'curb_count': payload['curbCount'],
             'area_state': payload['areaState'],
             'contractor_type': payload['contractorType'],
@@ -827,7 +829,8 @@ class DamagePhotoUploadView(APIView):
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request, damage_id: str):
-        denied = require_permission(request, 'damage.update')
+        # Фото доступны и роли повреждений, и роли ордеров (закладка «Фото» в ордере).
+        denied = require_any_permission(request, ('damage.update', 'damage.orderFields.update'))
         if denied:
             return denied
 

@@ -1,6 +1,6 @@
 import type { GisPoint } from '@/entities/gis-point/types';
 import type { Photo } from '@/entities/photo/types';
-import type { AreaState, OrderKind } from '@/entities/damage/types';
+import type { OrderKind } from '@/entities/damage/types';
 
 export type Order = {
   id: string;
@@ -16,8 +16,9 @@ export type Order = {
   improvementInnerRoad: number;
   improvementSidewalk: number;
   improvementBlindArea: number;
+  improvementWalkway: number;
   curbCount: number;
-  areaState: AreaState;
+  areaState: string;
   contractorType: string;
   contractNumber: string;
   contractorRequestDate: string | null;

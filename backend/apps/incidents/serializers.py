@@ -30,8 +30,9 @@ class DamageWriteSerializer(serializers.Serializer):
     improvementInnerRoad = serializers.IntegerField(required=False)
     improvementSidewalk = serializers.IntegerField(required=False)
     improvementBlindArea = serializers.IntegerField(required=False)
+    improvementWalkway = serializers.IntegerField(required=False)
     curbCount = serializers.IntegerField(required=False)
-    areaState = serializers.ChoiceField(choices=AreaState.choices, required=False)
+    areaState = serializers.CharField(required=False, allow_blank=True, max_length=255)
     contractorType = serializers.CharField(required=False, allow_blank=True, max_length=512)
     contractNumber = serializers.CharField(required=False, allow_blank=True)
     contractorRequestDate = serializers.DateField(required=False, allow_null=True)
@@ -53,7 +54,7 @@ class OrderWriteSerializer(serializers.Serializer):
     openedAt = serializers.DateField(required=False, allow_null=True)
     validUntil = serializers.DateField(required=False, allow_null=True)
     closedAt = serializers.DateField(required=False, allow_null=True)
-    areaState = serializers.ChoiceField(choices=AreaState.choices, required=False)
+    areaState = serializers.CharField(required=False, allow_blank=True, max_length=255)
     contractorType = serializers.CharField(required=False, allow_blank=True, max_length=512)
     contractNumber = serializers.CharField(required=False, allow_blank=True)
     contractorRequestDate = serializers.DateField(required=False, allow_null=True)
@@ -64,6 +65,7 @@ class OrderWriteSerializer(serializers.Serializer):
     improvementInnerRoad = serializers.IntegerField(required=False)
     improvementSidewalk = serializers.IntegerField(required=False)
     improvementBlindArea = serializers.IntegerField(required=False)
+    improvementWalkway = serializers.IntegerField(required=False)
 
 
 class UserWriteSerializer(serializers.Serializer):
@@ -129,6 +131,7 @@ def serialize_damage(item: Damage) -> dict[str, Any]:
         'improvementInnerRoad': item.improvement_inner_road,
         'improvementSidewalk': item.improvement_sidewalk,
         'improvementBlindArea': item.improvement_blind_area,
+        'improvementWalkway': item.improvement_walkway,
         'curbCount': item.curb_count,
         'areaState': item.area_state,
         'contractorType': item.contractor_type,
@@ -160,6 +163,7 @@ def serialize_order(item: Damage) -> dict[str, Any]:
         'improvementInnerRoad': item.improvement_inner_road,
         'improvementSidewalk': item.improvement_sidewalk,
         'improvementBlindArea': item.improvement_blind_area,
+        'improvementWalkway': item.improvement_walkway,
         'curbCount': item.curb_count,
         'areaState': item.area_state,
         'contractorType': item.contractor_type,

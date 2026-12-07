@@ -25,6 +25,7 @@ const itemsByRole: Record<UserRole, Array<{ label: string; to: string }>> = {
     { label: 'Архив ООППР', to: '/oopppr/archive' },
     { label: 'Справка', to: '/full-access' },
     { label: 'Карта ордеров', to: '/map/orders' },
+    { label: 'Архив заявок', to: '/requests/archive' },
   ],
   full_access: [
     { label: 'Полный доступ', to: '/full-access' },

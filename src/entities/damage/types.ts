@@ -4,7 +4,8 @@ import type { Photo } from '@/entities/photo/types';
 export type NetworkType = 'ОТ' | 'ГВС';
 export type DamageType = 'Текущее' | 'Гидравлическое';
 export type OrderKind = 'Текущий' | 'Гарантийный';
-export type AreaState = 'В РАБОТЕ' | 'ГОТОВ К ЗАКРЫТИЮ';
+// Состояние участка — свободный текст (раньше был фиксированный список).
+export type AreaState = string;
 
 export type Damage = {
   id: string;
@@ -26,8 +27,9 @@ export type Damage = {
   improvementInnerRoad: number;
   improvementSidewalk: number;
   improvementBlindArea: number;
+  improvementWalkway: number;
   curbCount: number;
-  areaState: AreaState;
+  areaState: string;
   contractorType: string;
   contractNumber: string;
   contractorRequestDate: string | null;

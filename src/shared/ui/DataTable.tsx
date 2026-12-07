@@ -20,6 +20,7 @@ type DataTableProps<T> = {
   isError?: boolean;
   emptyTitle?: string;
   getRowDetails?: (row: T) => ReactNode;
+  stickyLeftColumns?: number;
 };
 
 const sortIndicator = (direction: false | 'asc' | 'desc') => {
@@ -28,10 +29,18 @@ const sortIndicator = (direction: false | 'asc' | 'desc') => {
   return '↕';
 };
 
-export const DataTable = <T,>({ data, columns, isLoading, isError, emptyTitle = 'Нет данных', getRowDetails }: DataTableProps<T>) => {
+export const DataTable = <T,>({
+  data,
+  columns,
+  isLoading,
+  isError,
+  emptyTitle = 'Нет данных',
+  getRowDetails,
+  stickyLeftColumns = 2,
+}: DataTableProps<T>) => {
   const [expanded, setExpanded] = useState<ExpandedState>({});
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [firstColumnWidth, setFirstColumnWidth] = useState(0);
+  const [stickyOffsets, setStickyOffsets] = useState<number[]>([]);
   const [scrollInfo, setScrollInfo] = useState({ width: 0, visible: false, offsetLeft: 0, viewportWidth: 0 });
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const floatingRef = useRef<HTMLDivElement | null>(null);
@@ -80,8 +89,19 @@ export const DataTable = <T,>({ data, columns, isLoading, isError, emptyTitle = 
     }
 
     const rect = wrapRect;
-    const firstHeader = wrap.querySelector<HTMLTableCellElement>('thead th');
-    setFirstColumnWidth(firstHeader ? firstHeader.getBoundingClientRect().width : 0);
+    // Смещения закреплённых слева колонок считаем по фактическим ширинам шапки.
+    const headerCells = Array.from(wrap.querySelectorAll<HTMLTableCellElement>('thead th')).slice(0, stickyLeftColumns);
+    let runningLeft = 0;
+    const offsets = headerCells.map((cell) => {
+      const left = runningLeft;
+      runningLeft += cell.getBoundingClientRect().width;
+      return Math.round(left);
+    });
+    setStickyOffsets((previous) => (
+      previous.length === offsets.length && previous.every((value, index) => value === offsets[index])
+        ? previous
+        : offsets
+    ));
     setScrollInfo((previous) => {
       const next = {
         width: wrap.scrollWidth,
@@ -99,7 +119,7 @@ export const DataTable = <T,>({ data, columns, isLoading, isError, emptyTitle = 
       }
       return next;
     });
-  }, []);
+  }, [stickyLeftColumns]);
 
   useEffect(() => {
     syncLayout();
@@ -112,18 +132,23 @@ export const DataTable = <T,>({ data, columns, isLoading, isError, emptyTitle = 
       observer.disconnect();
       window.removeEventListener('resize', syncLayout);
     };
-  }, [syncLayout, data]);
+  }, [syncLayout, data, stickyLeftColumns]);
 
   if (isLoading) return <Skeleton rows={8} />;
   if (isError) return <ErrorState title="Ошибка загрузки данных" />;
   if (!data.length) return <EmptyState title={emptyTitle} />;
 
   const stickyClass = (index: number, total: number) => {
-    if (index === 0) return 'is-sticky-left';
-    if (index === 1) return 'is-sticky-left is-sticky-left-2';
-    if (index === total - 1 && total > 2) return 'is-sticky-right';
+    if (index < stickyLeftColumns) {
+      return index === 0 ? 'is-sticky-left' : `is-sticky-left is-sticky-left-${index + 1}`;
+    }
+    if (index === total - 1 && total > stickyLeftColumns) return 'is-sticky-right';
     return '';
   };
+
+  const stickyStyle = (index: number) => (
+    index > 0 && index < stickyLeftColumns ? { left: stickyOffsets[index] ?? 0 } : undefined
+  );
 
   return (
     <>
@@ -147,7 +172,7 @@ export const DataTable = <T,>({ data, columns, isLoading, isError, emptyTitle = 
                   <th
                     key={header.id}
                     className={stickyClass(index, headerGroup.headers.length)}
-                    style={index === 1 ? { left: firstColumnWidth } : undefined}
+                    style={stickyStyle(index)}
                   >
                     {header.isPlaceholder ? null : (
                       <button
@@ -176,7 +201,7 @@ export const DataTable = <T,>({ data, columns, isLoading, isError, emptyTitle = 
                     <td
                       key={cell.id}
                       className={stickyClass(index, row.getVisibleCells().length)}
-                      style={index === 1 ? { left: firstColumnWidth } : undefined}
+                      style={stickyStyle(index)}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>

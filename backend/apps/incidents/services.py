@@ -42,6 +42,7 @@ ORDER_FIELD_MAP = {
     'improvementInnerRoad': 'improvement_inner_road',
     'improvementSidewalk': 'improvement_sidewalk',
     'improvementBlindArea': 'improvement_blind_area',
+    'improvementWalkway': 'improvement_walkway',
     # выставляется только самим бэкендом, в OrderWriteSerializer поля нет
     'archived': 'order_archived',
 }
@@ -73,6 +74,7 @@ def default_damage_payload(user) -> dict:
         'improvementInnerRoad': 0,
         'improvementSidewalk': 0,
         'improvementBlindArea': 0,
+        'improvementWalkway': 0,
         'curbCount': 0,
         'areaState': AreaState.IN_PROGRESS,
         'contractorType': '',

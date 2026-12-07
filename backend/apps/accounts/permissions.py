@@ -23,7 +23,8 @@ PERMISSION_MATRIX: dict[PermissionName, set[str]] = {
     'users.delete': {UserRole.ADMIN},
     'reports.createReference': {UserRole.OOPPPR, UserRole.FULL_ACCESS, UserRole.ADMIN},
     'reports.createDamageCard': {UserRole.DISTRICT_DAMAGE, UserRole.DISTRICT_ORDER, UserRole.FULL_ACCESS, UserRole.ADMIN},
-    'requests.read': {UserRole.DISTRICT_ORDER, UserRole.FULL_ACCESS, UserRole.ADMIN},
+    # ООППР видит архив заявок только для чтения.
+    'requests.read': {UserRole.DISTRICT_ORDER, UserRole.OOPPPR, UserRole.FULL_ACCESS, UserRole.ADMIN},
     'requests.create': {UserRole.DISTRICT_ORDER, UserRole.FULL_ACCESS, UserRole.ADMIN},
     'requests.delete': {UserRole.DISTRICT_ORDER, UserRole.FULL_ACCESS, UserRole.ADMIN},
 }

@@ -2,6 +2,7 @@ import io
 from datetime import date, datetime
 
 from django.db.models import Q
+from django.utils import timezone
 from docx import Document
 from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -277,6 +278,26 @@ def build_damage_card_document(damage: Damage, fields: dict | None = None, addit
     return buffer.getvalue()
 
 
+def _write_generated_footer(sheet: Worksheet, columns_count: int) -> None:
+    """Подпись «Отчет сформирован …» по центру под таблицей."""
+    today = timezone.localdate()
+    row = sheet.max_row + 2
+    sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=columns_count)
+    cell = sheet.cell(row=row, column=1, value=f'Отчет сформирован {today:%d.%m.%Y}')
+    cell.alignment = Alignment(horizontal='center', vertical='center')
+    cell.font = Font(italic=True)
+
+
+def _area_state_kind(value: str) -> str | None:
+    """Свободный текст состояния участка -> 'in_progress' / 'ready'."""
+    text = (value or '').strip().lower()
+    if 'закрыт' in text:
+        return 'ready'
+    if 'работ' in text:
+        return 'in_progress'
+    return None
+
+
 def _write_header(sheet: Worksheet, columns: list[str]) -> None:
     sheet.append(columns)
     for cell in sheet[sheet.max_row]:
@@ -295,6 +316,7 @@ def build_current_table_workbook(items, entity_type: str) -> bytes:
             '№ п/п', 'Район', '№ ордера', 'Адрес', 'Текущ./Гарант.', 'Дата открытия ордера',
             'Ордер открыт до', 'Дата закрытия ордера', 'з/зона, м2', 'бордюр/поребрик, шт',
             'Проезжая часть, м2', 'Внутриквартальная дорога, м2', 'Тротуар, м2', 'Отмостка, м2',
+            'Пешеходная дорожка (асфальт), м2',
             'Состояние участка', 'Исполнитель благоустройства', '№ договора',
             'Дата подачи заявки для восстановления благоустройства',
             'Примечание', 'фотоотчет', 'геолакация на карте',
@@ -316,6 +338,7 @@ def build_current_table_workbook(items, entity_type: str) -> bytes:
                 item.improvement_inner_road,
                 item.improvement_sidewalk,
                 item.improvement_blind_area,
+                item.improvement_walkway,
                 item.area_state,
                 item.contractor_type,
                 item.contract_number,
@@ -324,6 +347,7 @@ def build_current_table_workbook(items, entity_type: str) -> bytes:
                 f'{len(item.photos.all())} фото',
                 f'{point.latitude}, {point.longitude}' if point else '',
             ])
+        _write_generated_footer(sheet, 22)
     else:
         # Приложение №3 «Общая»
         sheet.title = 'Повреждения'
@@ -332,7 +356,8 @@ def build_current_table_workbook(items, entity_type: str) -> bytes:
             'Дата открытия ордера', 'Ордер открыт до', 'От какого источника запитан',
             'Текущее/Гидравлическое', 'Адреса отключенных абонентов', 'Характер повреждения',
             'Текущ./Гарант.', 'з/зона, м2', 'Проезжая часть, м2', 'Внутриквартальная дорога, м2',
-            'Тротуар, м2', 'Отмостка, м2', 'бордюр/поребрик, шт', 'Состояние участка',
+            'Тротуар, м2', 'Отмостка, м2', 'Пешеходная дорожка (асфальт), м2',
+            'бордюр/поребрик, шт', 'Состояние участка',
             'Исполнитель благоустройства', '№ договора',
             'Дата подачи заявки для восстановления благоустройства',
             'Примечание', 'Дата закрытия ордера', 'фотоотчет', 'геолакация на карте',
@@ -359,6 +384,7 @@ def build_current_table_workbook(items, entity_type: str) -> bytes:
                 item.improvement_inner_road,
                 item.improvement_sidewalk,
                 item.improvement_blind_area,
+                item.improvement_walkway,
                 item.curb_count,
                 item.area_state,
                 item.contractor_type,
@@ -369,6 +395,7 @@ def build_current_table_workbook(items, entity_type: str) -> bytes:
                 f'{len(item.photos.all())} фото',
                 f'{point.latitude}, {point.longitude}' if point else '',
             ])
+        _write_generated_footer(sheet, 29)
 
     buffer = io.BytesIO()
     workbook.save(buffer)
@@ -401,9 +428,10 @@ def _reference_counters(report_day: date) -> dict[str, list[int]]:
     open_on_date = queryset.filter(opened_before).filter(still_open)
     for district_id, order_kind, area_state in open_on_date.values_list('district_id', 'order_kind', 'area_state'):
         bump(district_id, 2 if order_kind == OrderKind.CURRENT else 3)
-        if area_state == AreaState.IN_PROGRESS:
+        kind = _area_state_kind(area_state)
+        if kind == 'in_progress':
             bump(district_id, 4)
-        elif area_state == AreaState.READY_TO_CLOSE:
+        elif kind == 'ready':
             bump(district_id, 5)
 
     return counters
@@ -494,6 +522,8 @@ def build_reference_workbook(report_date: str) -> bytes:
     sheet.column_dimensions['A'].width = 26
     for column in range(2, 8):
         sheet.column_dimensions[get_column_letter(column)].width = 16
+
+    _write_generated_footer(sheet, 7)
 
     buffer = io.BytesIO()
     workbook.save(buffer)

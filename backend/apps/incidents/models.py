@@ -63,8 +63,11 @@ class Damage(models.Model):
     improvement_inner_road = models.IntegerField(default=0)
     improvement_sidewalk = models.IntegerField(default=0)
     improvement_blind_area = models.IntegerField(default=0)
+    # Пешеходная дорожка (асфальт), м².
+    improvement_walkway = models.IntegerField(default=0)
     curb_count = models.IntegerField(default=0)
-    area_state = models.CharField(max_length=32, choices=AreaState.choices)
+    # Состояние участка — свободный текст (раньше был выпадающий список).
+    area_state = models.CharField(max_length=255, blank=True, default='')
     # Исполнитель благоустройства: свободный текст (ООППР заполняет вручную).
     contractor_type = models.CharField(max_length=512, blank=True, default='')
     contract_number = models.CharField(max_length=128, blank=True)

@@ -42,6 +42,7 @@ const columns: ColumnDef<Order>[] = [
   { header: 'Внутрикварт. дорога, м²', accessorKey: 'improvementInnerRoad' },
   { header: 'Тротуар, м²', accessorKey: 'improvementSidewalk' },
   { header: 'Отмостка, м²', accessorKey: 'improvementBlindArea' },
+  { header: 'Пешеходная дорожка, м²', accessorKey: 'improvementWalkway' },
   { header: 'Бордюр/поребрик, шт', accessorKey: 'curbCount' },
   { header: 'Состояние участка', accessorKey: 'areaState' },
   { header: 'Исполнитель благоустройства', accessorKey: 'contractorType' },
@@ -60,5 +61,6 @@ export const OrdersTable = ({ data, isLoading, isError }: { data: Order[]; isLoa
     isLoading={isLoading}
     isError={isError}
     emptyTitle="Ордера не найдены"
+    stickyLeftColumns={3}
   />
 );
